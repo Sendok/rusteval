@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased · D2 research tooling
+
+- Added an offline fixture benchmark runner with a generated bounded workload, machine metadata, raw timings, percentiles, peak child RSS, and explicit reference-machine comparability.
+- Added an aggregate-only judge scorecard for anonymized human labels and predictions; it reports coverage, confusion matrix, agreement, uncertainty, and per-rubric metrics without retaining item IDs or payloads.
+- Added a consent-first partner pilot kit. No partner was contacted, no pilot was performed, and no live judge API was called.
+- Added standard-library Python research-tool tests to the cross-platform CI matrix.
+- D2 acceptance remains pending hosted validation of the updated workflow, human-adjudicated judge evidence, and owner-authorized pilot feedback.
+
 ## 0.1.0 · Phase A
 
 - Added a local CLI with suite initialization, config validation, offline fixture evaluation and JSON report inspection.

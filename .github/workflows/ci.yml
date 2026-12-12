@@ -30,6 +30,8 @@ jobs:
         run: cargo +1.93.0 clippy --workspace --all-targets --locked -- -D warnings
       - name: Run offline test suite
         run: cargo +1.93.0 test --workspace --locked
+      - name: Test local research utilities
+        run: python -m unittest discover -s tests/research -v
       - name: Build CLI
         run: cargo +1.93.0 build --release --locked -p rusteval-cli --bin rusteval
 

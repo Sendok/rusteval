@@ -10,24 +10,27 @@ use axum::{
     routing::{get, post},
 };
 use rusteval_domain::validate_config;
-use rusteval_engine::Plan;
+use rusteval_engine::{Plan, RunOptions};
 use serde_json::{Value, json};
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, VecDeque},
     path::Path as FsPath,
     sync::{
         Arc, Mutex,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
     },
-    time::Duration,
+    time::{Duration, Instant},
 };
-use tokio::sync::broadcast;
-use tokio_stream::{StreamExt, wrappers::BroadcastStream};
+use tokio::sync::{broadcast, mpsc};
+use tokio_stream::{StreamExt, wrappers::ReceiverStream};
 use uuid::Uuid;
 
 const DASHBOARD: &str = include_str!("../../../apps/dashboard/index.html");
 const RESULT_SCHEMA: &str = include_str!("../../../specs/result.schema.json");
 const MAX_MEMORY_RUNS: usize = 100;
+const EVENT_HISTORY_CAPACITY: usize = 128;
+const MAX_EVENT_STREAMS: usize = 8;
+const SESSION_TTL: Duration = Duration::from_secs(8 * 60 * 60);
 
 #[derive(Clone)]
 pub struct ServerState(Arc<Inner>);
@@ -38,17 +41,43 @@ struct Inner {
     runs: Mutex<BTreeMap<String, Value>>,
     store: Option<Mutex<rusteval_storage::Store>>,
     running: AtomicBool,
-    events: broadcast::Sender<String>,
+    cancel: Mutex<Option<Arc<AtomicBool>>>,
+    next_event_id: AtomicU64,
+    event_history: Mutex<VecDeque<ServerEvent>>,
+    active_event_streams: AtomicUsize,
+    events: broadcast::Sender<ServerEvent>,
 }
 struct Session {
     bootstrap_token: Option<String>,
     session_id: Option<String>,
     csrf: Option<String>,
+    expires_at: Option<Instant>,
 }
-struct RunGuard(Arc<Inner>);
+#[derive(Clone)]
+struct ServerEvent {
+    id: u64,
+    data: String,
+}
+struct RunGuard {
+    inner: Arc<Inner>,
+    cancellation: Arc<AtomicBool>,
+}
+struct EventStreamGuard(Arc<Inner>);
+impl Drop for EventStreamGuard {
+    fn drop(&mut self) {
+        self.0.active_event_streams.fetch_sub(1, Ordering::AcqRel);
+    }
+}
 impl Drop for RunGuard {
     fn drop(&mut self) {
-        self.0.running.store(false, Ordering::Release);
+        let mut cancel = self.inner.cancel.lock().expect("cancel lock");
+        if cancel
+            .as_ref()
+            .is_some_and(|active| Arc::ptr_eq(active, &self.cancellation))
+        {
+            *cancel = None;
+        }
+        self.inner.running.store(false, Ordering::Release);
     }
 }
 
@@ -67,10 +96,15 @@ impl ServerState {
                 bootstrap_token: Some(bootstrap_token),
                 session_id: None,
                 csrf: None,
+                expires_at: None,
             }),
             runs: Mutex::new(BTreeMap::new()),
             store: store.map(Mutex::new),
             running: AtomicBool::new(false),
+            cancel: Mutex::new(None),
+            next_event_id: AtomicU64::new(0),
+            event_history: Mutex::new(VecDeque::with_capacity(EVENT_HISTORY_CAPACITY)),
+            active_event_streams: AtomicUsize::new(0),
             events,
         }))
     }
@@ -83,6 +117,7 @@ pub fn router(state: ServerState) -> Router {
         .route("/api/v1/health", get(health))
         .route("/api/v1/session/bootstrap", post(bootstrap))
         .route("/api/v1/runs", get(list_runs).post(create_run))
+        .route("/api/v1/runs/cancel", post(cancel_run))
         .route("/api/v1/runs/{id}", get(get_run))
         .route("/api/v1/runs/{id}/report", get(report))
         .route("/api/v1/runs/events", get(events))
@@ -159,8 +194,12 @@ async fn bootstrap(
     let csrf = Uuid::new_v4().to_string();
     session.session_id = Some(id.clone());
     session.csrf = Some(csrf.clone());
+    session.expires_at = Some(Instant::now() + SESSION_TTL);
     let mut response = Json(json!({"csrf_token":csrf})).into_response();
-    let cookie = format!("rusteval_session={id}; HttpOnly; SameSite=Strict; Path=/; Max-Age=28800");
+    let cookie = format!(
+        "rusteval_session={id}; HttpOnly; SameSite=Strict; Path=/; Max-Age={}",
+        SESSION_TTL.as_secs()
+    );
     response.headers_mut().insert(
         header::SET_COOKIE,
         HeaderValue::from_str(&cookie).expect("safe cookie value"),
@@ -276,17 +315,35 @@ async fn create_run(State(state): State<ServerState>, headers: HeaderMap) -> Res
     {
         return error(StatusCode::TOO_MANY_REQUESTS, "run_in_progress");
     }
+    let cancellation = Arc::new(AtomicBool::new(false));
+    *state.0.cancel.lock().expect("cancel lock") = Some(Arc::clone(&cancellation));
     let config = Arc::clone(&state.0.config);
     let busy = Arc::clone(&state.0);
+    let worker_cancellation = Arc::clone(&cancellation);
     let result = tokio::task::spawn_blocking(move || {
-        let _run_guard = RunGuard(busy);
+        let _run_guard = RunGuard {
+            inner: busy,
+            cancellation: worker_cancellation.clone(),
+        };
         let validated = validate_config(&config).map_err(|_| "config_invalid")?;
         let plan = Plan::prepare(&validated).map_err(|_| "plan_invalid")?;
         if !plan.offline_runnable() {
             return Err("offline_fixture_only");
         }
         let id = Uuid::new_v4().to_string();
-        let run = plan.run(id.clone(), now(), now).map_err(|_| "run_failed")?;
+        let run = plan
+            .run_with_cancel(
+                id.clone(),
+                now(),
+                now,
+                RunOptions {
+                    approved_origins: &[],
+                    approved_judge_origins: &[],
+                    allow_local: false,
+                },
+                &worker_cancellation,
+            )
+            .map_err(|_| "run_failed")?;
         serde_json::to_value(run).map_err(|_| "run_failed")
     })
     .await;
@@ -309,10 +366,10 @@ async fn create_run(State(state): State<ServerState>, headers: HeaderMap) -> Res
     {
         return error(StatusCode::INTERNAL_SERVER_ERROR, "history_write_failed");
     }
-    let _ = state
-        .0
-        .events
-        .send(json!({"type":"run.completed","run_id":id,"gate":run["gate"]["status"]}).to_string());
+    publish_event(
+        &state.0,
+        json!({"type":"run.completed","run_id":id,"gate":run["gate"]["status"]}),
+    );
     let mut runs = state.0.runs.lock().expect("runs lock");
     runs.insert(id.clone(), run.clone());
     if runs.len() > MAX_MEMORY_RUNS
@@ -327,14 +384,75 @@ async fn create_run(State(state): State<ServerState>, headers: HeaderMap) -> Res
     (StatusCode::CREATED, Json(run)).into_response()
 }
 
+async fn cancel_run(State(state): State<ServerState>, headers: HeaderMap) -> Response {
+    if !authorized(&state, &headers, true) {
+        return error(StatusCode::FORBIDDEN, "csrf_or_session_invalid");
+    }
+    let cancellation = state.0.cancel.lock().expect("cancel lock").clone();
+    if !state.0.running.load(Ordering::Acquire) {
+        return error(StatusCode::CONFLICT, "no_run_in_progress");
+    }
+    let Some(cancellation) = cancellation else {
+        return error(StatusCode::CONFLICT, "no_run_in_progress");
+    };
+    cancellation.store(true, Ordering::Release);
+    (
+        StatusCode::ACCEPTED,
+        Json(json!({"status":"cancellation_requested"})),
+    )
+        .into_response()
+}
+
 async fn events(State(state): State<ServerState>, headers: HeaderMap) -> Response {
     if !authorized(&state, &headers, false) {
         return error(StatusCode::UNAUTHORIZED, "session_required");
     }
+    let last_id = match headers.get("last-event-id") {
+        None => None,
+        Some(value) => match value
+            .to_str()
+            .ok()
+            .filter(|text| text.len() <= 20)
+            .and_then(|text| text.parse::<u64>().ok())
+        {
+            Some(id) => Some(id),
+            None => return error(StatusCode::BAD_REQUEST, "invalid_event_id"),
+        },
+    };
+    let Some(expiry) = state.0.sessions.lock().expect("session lock").expires_at else {
+        return error(StatusCode::UNAUTHORIZED, "session_required");
+    };
+    if state
+        .0
+        .active_event_streams
+        .fetch_update(Ordering::AcqRel, Ordering::Acquire, |current| {
+            (current < MAX_EVENT_STREAMS).then_some(current + 1)
+        })
+        .is_err()
+    {
+        return error(StatusCode::TOO_MANY_REQUESTS, "too_many_event_streams");
+    }
     let receiver = state.0.events.subscribe();
-    let stream = BroadcastStream::new(receiver).filter_map(|item| {
-        item.ok()
-            .map(|data| Ok::<Event, std::convert::Infallible>(Event::default().data(data)))
+    let (replay, last_sent) = replay_events(&state.0, last_id);
+    let (sender, receiver_stream) = mpsc::channel(16);
+    let inner = Arc::clone(&state.0);
+    let stream_guard = EventStreamGuard(Arc::clone(&inner));
+    tokio::spawn(async move {
+        forward_events(
+            inner,
+            receiver,
+            sender,
+            replay,
+            last_sent,
+            expiry,
+            stream_guard,
+        )
+        .await;
+    });
+    let stream = ReceiverStream::new(receiver_stream).map(|item| {
+        Ok::<Event, std::convert::Infallible>(
+            Event::default().id(item.id.to_string()).data(item.data),
+        )
     });
     Sse::new(stream)
         .keep_alive(
@@ -343,6 +461,113 @@ async fn events(State(state): State<ServerState>, headers: HeaderMap) -> Respons
                 .text("keep-alive"),
         )
         .into_response()
+}
+
+fn publish_event(inner: &Inner, value: Value) {
+    let mut history = inner.event_history.lock().expect("event history lock");
+    let id = inner.next_event_id.fetch_add(1, Ordering::Relaxed) + 1;
+    let event = ServerEvent {
+        id,
+        data: value.to_string(),
+    };
+    if history.len() == EVENT_HISTORY_CAPACITY {
+        history.pop_front();
+    }
+    history.push_back(event.clone());
+    let _ = inner.events.send(event);
+}
+
+fn replay_events(inner: &Inner, requested: Option<u64>) -> (Vec<ServerEvent>, u64) {
+    let history = inner.event_history.lock().expect("event history lock");
+    let latest = history.back().map_or(0, |event| event.id);
+    let oldest = history
+        .front()
+        .map_or_else(|| latest.saturating_add(1), |event| event.id);
+    if let Some(request_id) = requested
+        && (request_id > latest || request_id.saturating_add(1) < oldest)
+    {
+        let reset = ServerEvent {
+            id: latest,
+            data: json!({
+                "type":"stream.reset",
+                "reason":"history_gap",
+                "oldest_event_id":oldest,
+                "latest_event_id":latest
+            })
+            .to_string(),
+        };
+        return (vec![reset], request_id);
+    }
+    let baseline = requested.unwrap_or(0);
+    let replay = history
+        .iter()
+        .filter(|event| event.id > baseline)
+        .cloned()
+        .collect::<Vec<_>>();
+    let last_sent = replay.last().map_or(baseline, |event| event.id);
+    (replay, last_sent)
+}
+
+async fn forward_events(
+    inner: Arc<Inner>,
+    mut source: broadcast::Receiver<ServerEvent>,
+    sender: mpsc::Sender<ServerEvent>,
+    replay: Vec<ServerEvent>,
+    mut last_sent: u64,
+    expiry: Instant,
+    _stream_guard: EventStreamGuard,
+) {
+    let expiration = tokio::time::Instant::from_std(expiry);
+    let expiration_sleep = tokio::time::sleep_until(expiration);
+    tokio::pin!(expiration_sleep);
+    for event in replay {
+        if !send_before_expiry(&sender, event.clone(), expiry).await {
+            return;
+        }
+        last_sent = event.id;
+    }
+    loop {
+        let received = tokio::select! {
+            _ = &mut expiration_sleep => break,
+            _ = sender.closed() => break,
+            event = source.recv() => event,
+        };
+        let event = match received {
+            Err(broadcast::error::RecvError::Closed) => break,
+            Ok(event) => event,
+            Err(broadcast::error::RecvError::Lagged(_)) => {
+                let (replay, latest) = replay_events(&inner, Some(last_sent));
+                for event in replay {
+                    if !send_before_expiry(&sender, event.clone(), expiry).await {
+                        return;
+                    }
+                    last_sent = event.id;
+                }
+                last_sent = last_sent.max(latest);
+                continue;
+            }
+        };
+        if event.id <= last_sent {
+            continue;
+        }
+        if !send_before_expiry(&sender, event.clone(), expiry).await {
+            break;
+        }
+        last_sent = event.id;
+    }
+}
+
+async fn send_before_expiry(
+    sender: &mpsc::Sender<ServerEvent>,
+    event: ServerEvent,
+    expiry: Instant,
+) -> bool {
+    tokio::time::timeout(
+        expiry.saturating_duration_since(Instant::now()),
+        sender.send(event),
+    )
+    .await
+    .is_ok_and(|result| result.is_ok())
 }
 
 fn now() -> String {
@@ -372,7 +597,16 @@ fn authorized(state: &ServerState, headers: &HeaderMap, mutating: bool) -> bool 
         .split(';')
         .map(str::trim)
         .find_map(|c| c.strip_prefix("rusteval_session="));
-    let session = state.0.sessions.lock().expect("session lock");
+    let mut session = state.0.sessions.lock().expect("session lock");
+    if session
+        .expires_at
+        .is_none_or(|expiry| Instant::now() >= expiry)
+    {
+        session.session_id = None;
+        session.csrf = None;
+        session.expires_at = None;
+        return false;
+    }
     if id != session.session_id.as_deref() || id.is_none() {
         return false;
     }
@@ -489,6 +723,7 @@ mod tests {
             let mut s = state.0.sessions.lock().unwrap();
             s.session_id = Some("session".into());
             s.csrf = Some("csrf".into());
+            s.expires_at = Some(Instant::now() + Duration::from_secs(60));
         }
         let app = router(state);
         let req = Request::builder()
@@ -522,6 +757,12 @@ mod tests {
             .next()
             .unwrap()
             .to_owned();
+        assert!(
+            response.headers()[header::SET_COOKIE]
+                .to_str()
+                .unwrap()
+                .contains("Max-Age=28800")
+        );
         let bytes = to_bytes(response.into_body(), 4096).await.unwrap();
         let csrf: String = serde_json::from_slice::<Value>(&bytes).unwrap()["csrf_token"]
             .as_str()
@@ -585,6 +826,7 @@ mod tests {
         {
             let mut session = state.0.sessions.lock().unwrap();
             session.session_id = Some("session".into());
+            session.expires_at = Some(Instant::now() + Duration::from_secs(60));
         }
         let app = router(state.clone());
         let request = Request::builder()
@@ -602,17 +844,316 @@ mod tests {
                 .is_none()
         );
         let mut stream = response.into_body().into_data_stream();
-        state
-            .0
-            .events
-            .send(r#"{"type":"run.completed","run_id":"fixture"}"#.into())
-            .unwrap();
+        publish_event(&state.0, json!({"type":"run.completed","run_id":"fixture"}));
         let frame = tokio::time::timeout(Duration::from_secs(1), stream.next())
             .await
             .unwrap()
             .unwrap()
             .unwrap();
         assert!(String::from_utf8_lossy(&frame).contains("run.completed"));
+    }
+
+    #[tokio::test]
+    async fn expired_session_is_rejected_and_cleared() {
+        let state = ServerState::new(
+            "127.0.0.1:4100".into(),
+            include_str!("../../../examples/rusteval.yaml").into(),
+            "token".into(),
+            None,
+        );
+        {
+            let mut session = state.0.sessions.lock().unwrap();
+            session.session_id = Some("expired-session".into());
+            session.csrf = Some("csrf".into());
+            session.expires_at = Some(std::time::Instant::now() - Duration::from_secs(1));
+        }
+        let request = Request::builder()
+            .uri("/api/v1/runs")
+            .header(header::HOST, "127.0.0.1:4100")
+            .header(header::COOKIE, "rusteval_session=expired-session")
+            .body(Body::empty())
+            .unwrap();
+        let response = router(state.clone()).oneshot(request).await.unwrap();
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+        assert!(state.0.sessions.lock().unwrap().session_id.is_none());
+    }
+
+    #[tokio::test]
+    async fn run_cancellation_requires_csrf_and_sets_active_flag() {
+        let state = ServerState::new(
+            "127.0.0.1:4100".into(),
+            include_str!("../../../examples/rusteval.yaml").into(),
+            "token".into(),
+            None,
+        );
+        {
+            let mut session = state.0.sessions.lock().unwrap();
+            session.session_id = Some("session".into());
+            session.csrf = Some("csrf".into());
+            session.expires_at = Some(std::time::Instant::now() + Duration::from_secs(60));
+        }
+        let cancellation = Arc::new(AtomicBool::new(false));
+        *state.0.cancel.lock().unwrap() = Some(Arc::clone(&cancellation));
+        state.0.running.store(true, Ordering::Release);
+        let request = |csrf: Option<&str>| {
+            let mut builder = Request::builder()
+                .method("POST")
+                .uri("/api/v1/runs/cancel")
+                .header(header::HOST, "127.0.0.1:4100")
+                .header(header::ORIGIN, "http://127.0.0.1:4100")
+                .header(header::COOKIE, "rusteval_session=session");
+            if let Some(csrf) = csrf {
+                builder = builder.header("x-csrf-token", csrf);
+            }
+            builder.body(Body::empty()).unwrap()
+        };
+        let app = router(state);
+        let denied = app.clone().oneshot(request(None)).await.unwrap();
+        assert_eq!(denied.status(), StatusCode::FORBIDDEN);
+        assert!(!cancellation.load(Ordering::Acquire));
+        let accepted = app.oneshot(request(Some("csrf"))).await.unwrap();
+        assert_eq!(accepted.status(), StatusCode::ACCEPTED);
+        assert!(cancellation.load(Ordering::Acquire));
+    }
+
+    #[tokio::test]
+    async fn cancelling_active_fixture_run_returns_incomplete_result() {
+        let cases = (0..100)
+            .map(|index| {
+                json!({
+                    "id":format!("case-{index}"),
+                    "input":"synthetic input",
+                    "fixture_output":"BENCHMARK_OK",
+                    "assertions":[{"id":"exact","type":"exact","expected":"BENCHMARK_OK","required":true}]
+                })
+            })
+            .collect::<Vec<_>>();
+        let config = json!({
+            "schema_version":1,
+            "suite_id":"cancel-test",
+            "name":"Synthetic cancel test",
+            "targets":[{"id":"fixture","kind":"fixture"}],
+            "execution":{"concurrency":4,"repetitions":100,"timeout_ms":5000,"max_retries":0,"max_cost_microusd":0,"strict_budget":true},
+            "quality_gate":{"minimum_pass_rate":1.0,"minimum_coverage":1.0,"block_critical_findings":true},
+            "cases":cases
+        })
+        .to_string();
+        let state = ServerState::new("127.0.0.1:4100".into(), config, "token".into(), None);
+        {
+            let mut session = state.0.sessions.lock().unwrap();
+            session.session_id = Some("session".into());
+            session.csrf = Some("csrf".into());
+            session.expires_at = Some(Instant::now() + Duration::from_secs(60));
+        }
+        let start = Request::builder()
+            .method("POST")
+            .uri("/api/v1/runs")
+            .header(header::HOST, "127.0.0.1:4100")
+            .header(header::ORIGIN, "http://127.0.0.1:4100")
+            .header(header::COOKIE, "rusteval_session=session")
+            .header("x-csrf-token", "csrf")
+            .body(Body::empty())
+            .unwrap();
+        let run_state = state.clone();
+        let run = tokio::spawn(async move { router(run_state).oneshot(start).await.unwrap() });
+        tokio::time::timeout(Duration::from_secs(1), async {
+            loop {
+                if state.0.cancel.lock().unwrap().is_some() {
+                    break;
+                }
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .expect("fixture run should become cancellable");
+        let cancel = Request::builder()
+            .method("POST")
+            .uri("/api/v1/runs/cancel")
+            .header(header::HOST, "127.0.0.1:4100")
+            .header(header::ORIGIN, "http://127.0.0.1:4100")
+            .header(header::COOKIE, "rusteval_session=session")
+            .header("x-csrf-token", "csrf")
+            .body(Body::empty())
+            .unwrap();
+        let cancelled = router(state).oneshot(cancel).await.unwrap();
+        assert_eq!(cancelled.status(), StatusCode::ACCEPTED);
+        let response = tokio::time::timeout(Duration::from_secs(2), run)
+            .await
+            .expect("cancelled fixture run should finish")
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::CREATED);
+        let result: Value = serde_json::from_slice(
+            &to_bytes(response.into_body(), 8 * 1024 * 1024)
+                .await
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(result["gate"]["status"], "INCOMPLETE");
+        assert_eq!(result["status"], "INCOMPLETE");
+    }
+
+    #[tokio::test]
+    async fn run_cancellation_without_active_run_conflicts() {
+        let state = ServerState::new(
+            "127.0.0.1:4100".into(),
+            include_str!("../../../examples/rusteval.yaml").into(),
+            "token".into(),
+            None,
+        );
+        {
+            let mut session = state.0.sessions.lock().unwrap();
+            session.session_id = Some("session".into());
+            session.csrf = Some("csrf".into());
+            session.expires_at = Some(Instant::now() + Duration::from_secs(60));
+        }
+        let request = Request::builder()
+            .method("POST")
+            .uri("/api/v1/runs/cancel")
+            .header(header::HOST, "127.0.0.1:4100")
+            .header(header::ORIGIN, "http://127.0.0.1:4100")
+            .header(header::COOKIE, "rusteval_session=session")
+            .header("x-csrf-token", "csrf")
+            .body(Body::empty())
+            .unwrap();
+        let response = router(state).oneshot(request).await.unwrap();
+        assert_eq!(response.status(), StatusCode::CONFLICT);
+    }
+
+    #[tokio::test]
+    async fn sse_replays_newer_ids_and_resets_when_history_was_evicted() {
+        let state = ServerState::new(
+            "127.0.0.1:4100".into(),
+            include_str!("../../../examples/rusteval.yaml").into(),
+            "token".into(),
+            None,
+        );
+        {
+            let mut session = state.0.sessions.lock().unwrap();
+            session.session_id = Some("session".into());
+            session.expires_at = Some(std::time::Instant::now() + Duration::from_secs(60));
+        }
+        for run in 1..=130 {
+            publish_event(&state.0, json!({"type":"run.completed","run_id":run}));
+        }
+        let request = |last_id: &str| {
+            Request::builder()
+                .uri("/api/v1/runs/events")
+                .header(header::HOST, "127.0.0.1:4100")
+                .header(header::COOKIE, "rusteval_session=session")
+                .header("last-event-id", last_id)
+                .body(Body::empty())
+                .unwrap()
+        };
+        let mut latest = router(state.clone())
+            .oneshot(request("129"))
+            .await
+            .unwrap()
+            .into_body()
+            .into_data_stream();
+        let frame = tokio::time::timeout(Duration::from_secs(1), latest.next())
+            .await
+            .unwrap()
+            .unwrap()
+            .unwrap();
+        let text = String::from_utf8_lossy(&frame);
+        assert!(text.contains("id: 130"));
+        assert!(text.contains("run.completed"));
+
+        let mut stale = router(state)
+            .oneshot(request("1"))
+            .await
+            .unwrap()
+            .into_body()
+            .into_data_stream();
+        let frame = tokio::time::timeout(Duration::from_secs(1), stale.next())
+            .await
+            .unwrap()
+            .unwrap()
+            .unwrap();
+        let text = String::from_utf8_lossy(&frame);
+        assert!(text.contains("id: 130"));
+        assert!(text.contains("stream.reset"));
+    }
+
+    #[tokio::test]
+    async fn sse_rejects_invalid_event_id_and_closes_at_session_expiry() {
+        let state = ServerState::new(
+            "127.0.0.1:4100".into(),
+            include_str!("../../../examples/rusteval.yaml").into(),
+            "token".into(),
+            None,
+        );
+        {
+            let mut session = state.0.sessions.lock().unwrap();
+            session.session_id = Some("session".into());
+            session.expires_at = Some(Instant::now() + Duration::from_millis(30));
+        }
+        let request = |last_id: &str| {
+            Request::builder()
+                .uri("/api/v1/runs/events")
+                .header(header::HOST, "127.0.0.1:4100")
+                .header(header::COOKIE, "rusteval_session=session")
+                .header("last-event-id", last_id)
+                .body(Body::empty())
+                .unwrap()
+        };
+        let invalid = router(state.clone())
+            .oneshot(request("not-an-id"))
+            .await
+            .unwrap();
+        assert_eq!(invalid.status(), StatusCode::BAD_REQUEST);
+        let response = router(state).oneshot(request("0")).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let mut stream = response.into_body().into_data_stream();
+        let ended = tokio::time::timeout(Duration::from_millis(250), stream.next())
+            .await
+            .unwrap();
+        assert!(ended.is_none());
+    }
+
+    #[tokio::test]
+    async fn sse_limits_concurrent_streams_and_releases_closed_clients() {
+        let state = ServerState::new(
+            "127.0.0.1:4100".into(),
+            include_str!("../../../examples/rusteval.yaml").into(),
+            "token".into(),
+            None,
+        );
+        {
+            let mut session = state.0.sessions.lock().unwrap();
+            session.session_id = Some("session".into());
+            session.expires_at = Some(Instant::now() + Duration::from_secs(60));
+        }
+        let event_request = || {
+            Request::builder()
+                .uri("/api/v1/runs/events")
+                .header(header::HOST, "127.0.0.1:4100")
+                .header(header::COOKIE, "rusteval_session=session")
+                .body(Body::empty())
+                .unwrap()
+        };
+        let mut clients = Vec::new();
+        for _ in 0..MAX_EVENT_STREAMS {
+            let response = router(state.clone())
+                .oneshot(event_request())
+                .await
+                .unwrap();
+            assert_eq!(response.status(), StatusCode::OK);
+            clients.push(response);
+        }
+        let excess = router(state.clone())
+            .oneshot(event_request())
+            .await
+            .unwrap();
+        assert_eq!(excess.status(), StatusCode::TOO_MANY_REQUESTS);
+        drop(clients);
+        tokio::time::timeout(Duration::from_secs(1), async {
+            while state.0.active_event_streams.load(Ordering::Acquire) != 0 {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .expect("closed SSE clients should release stream slots");
     }
 
     #[tokio::test]

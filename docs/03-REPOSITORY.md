@@ -47,7 +47,7 @@ ADR-001 local-first/no default telemetry; ADR-002 engine isolation and adapter b
 | C1 | SQLite migrations, report formats, baseline | migration, golden JSON/JUnit/HTML and comparison | A2,B3 |
 | C2 | Authorized security checks and safety policy | synthetic canary tests, no live side effect | B2,C1 |
 | C3 | Axum local API, dashboard | keyboard, SSE, CSRF, E2E run/filter/export | C1,C2 |
-| D1 | CI, signed binary packaging and documentation | OS matrix, SBOM, fixture with network denied | A3,C3 |
+| D1 | CI, unsigned internal build validation, SBOM and documentation | Hosted OS matrix, audit/SBOM, fixture with network denied; release signing remains pending | A3,C3 |
 | D2 | Benchmark, judge validation and design partner pilot | reproducible report, limits disclosed | D1 |
 | E1 | Trace replay and RAG metrics | labeled fixtures and comparison | D2 |
 | E2 | MCP contract testing and control server | isolated mocked MCP server, explicit allowlist | E1 |
@@ -73,4 +73,8 @@ C2 implements bounded synthetic security fixtures. See [C2 plan](testing/C2-PLAN
 
 C3 adds a scoped local API/dashboard. See [C3 plan](testing/C3-PLAN.md), [dashboard ADR](adr/0006-loopback-dashboard.md) and [C3 evidence](testing/C3-RESULTS.md). Scoped C3 acceptance checks pass; architecture parity remains incomplete.
 
-D1 CI foundations are present but acceptance remains pending hosted matrix and signed-package decisions. See [D1 plan](testing/D1-PLAN.md), [CI ADR](adr/0007-ci-supply-chain-evidence.md) and [D1 evidence](testing/D1-RESULTS.md).
+C3 lifecycle hardening adds eight-hour sessions, cooperative fixture-run cancellation, bounded replayable SSE, and a dashboard cancel control. Local workspace verification and dashboard fixture-run QA passed; hosted revalidation, browser cancellation interaction, and responsive/mobile checks remain pending. See [lifecycle plan](testing/C3-LIFECYCLE-PLAN.md), [ADR-0009](adr/0009-dashboard-session-and-event-lifecycle.md), and [verification](testing/C3-LIFECYCLE-RESULTS.md).
+
+D1 CI foundations passed hosted acceptance, including the OS matrix, audit/SBOM, and network-denied fixtures. Release signing remains pending and is not configured. See [D1 plan](testing/D1-PLAN.md), [CI ADR](adr/0007-ci-supply-chain-evidence.md) and [D1 evidence](testing/D1-RESULTS.md).
+
+D2 adds offline benchmark and judge-scorecard research tools plus a consent-first pilot kit. Acceptance remains pending a hosted run of the updated workflow, a blinded human-adjudicated judge corpus, and an owner-authorized partner pilot. See [D2 plan](testing/D2-PLAN.md), [D2 judge scorecard contract](testing/D2-JUDGE-SCORECARD.md), [pilot kit](testing/D2-PILOT-KIT.md), [ADR-0008](adr/0008-d2-evaluation-evidence.md), and [D2 results](testing/D2-RESULTS.md).

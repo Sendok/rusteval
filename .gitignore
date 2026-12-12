@@ -18,3 +18,8 @@
 # OS/editor noise
 .DS_Store
 .idea/
+
+# Research-script bytecode and test caches
+__pycache__/
+*.py[cod]
+.pytest_cache/

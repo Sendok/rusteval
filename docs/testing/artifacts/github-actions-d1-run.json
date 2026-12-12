@@ -1,0 +1,235 @@
+{
+  "run_id": 48973623080,
+  "run_url": "https://github.com/Sendok/rusteval/actions/runs/48973623080",
+  "workflow": "RustEval CI",
+  "event": "push",
+  "head_branch": "main",
+  "head_sha": "511826b1c961c6b71637362c8afbb6b6a7740478",
+  "status": "completed",
+  "conclusion": "success",
+  "created_at": "2026-12-12T12:21:46Z",
+  "updated_at": "2026-12-12T12:30:09Z",
+  "jobs": [
+    {
+      "name": "Verify (macos-15)",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-12T12:21:50Z",
+      "completed_at": "2026-12-12T12:27:57Z",
+      "steps": [
+        {
+          "name": "Set up job",
+          "conclusion": "success"
+        },
+        {
+          "name": "Checkout source",
+          "conclusion": "success"
+        },
+        {
+          "name": "Install pinned Rust toolchain",
+          "conclusion": "success"
+        },
+        {
+          "name": "Check formatting",
+          "conclusion": "success"
+        },
+        {
+          "name": "Lint workspace",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run offline test suite",
+          "conclusion": "success"
+        },
+        {
+          "name": "Build CLI",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Checkout source",
+          "conclusion": "success"
+        },
+        {
+          "name": "Complete job",
+          "conclusion": "success"
+        }
+      ]
+    },
+    {
+      "name": "Verify (ubuntu-24.04)",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-12T12:21:49Z",
+      "completed_at": "2026-12-12T12:25:10Z",
+      "steps": [
+        {
+          "name": "Set up job",
+          "conclusion": "success"
+        },
+        {
+          "name": "Checkout source",
+          "conclusion": "success"
+        },
+        {
+          "name": "Install pinned Rust toolchain",
+          "conclusion": "success"
+        },
+        {
+          "name": "Check formatting",
+          "conclusion": "success"
+        },
+        {
+          "name": "Lint workspace",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run offline test suite",
+          "conclusion": "success"
+        },
+        {
+          "name": "Build CLI",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Checkout source",
+          "conclusion": "success"
+        },
+        {
+          "name": "Complete job",
+          "conclusion": "success"
+        }
+      ]
+    },
+    {
+      "name": "Advisory audit and SBOM",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-12T12:21:49Z",
+      "completed_at": "2026-12-12T12:26:39Z",
+      "steps": [
+        {
+          "name": "Set up job",
+          "conclusion": "success"
+        },
+        {
+          "name": "Checkout source",
+          "conclusion": "success"
+        },
+        {
+          "name": "Install pinned Rust toolchain",
+          "conclusion": "success"
+        },
+        {
+          "name": "Install RustSec audit CLI",
+          "conclusion": "success"
+        },
+        {
+          "name": "Audit locked dependencies",
+          "conclusion": "success"
+        },
+        {
+          "name": "Generate CycloneDX SBOMs",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Checkout source",
+          "conclusion": "success"
+        },
+        {
+          "name": "Complete job",
+          "conclusion": "success"
+        }
+      ]
+    },
+    {
+      "name": "Offline fixtures in isolated container",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-12T12:21:49Z",
+      "completed_at": "2026-12-12T12:22:59Z",
+      "steps": [
+        {
+          "name": "Set up job",
+          "conclusion": "success"
+        },
+        {
+          "name": "Checkout source",
+          "conclusion": "success"
+        },
+        {
+          "name": "Install pinned Rust toolchain",
+          "conclusion": "success"
+        },
+        {
+          "name": "Build fixture CLI",
+          "conclusion": "success"
+        },
+        {
+          "name": "Prepare isolated runtime image",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run passing fixture with networking disabled",
+          "conclusion": "success"
+        },
+        {
+          "name": "Verify failing fixture remains a release blocker without networking",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Checkout source",
+          "conclusion": "success"
+        },
+        {
+          "name": "Complete job",
+          "conclusion": "success"
+        }
+      ]
+    },
+    {
+      "name": "Verify (windows-2025)",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-12T12:21:49Z",
+      "completed_at": "2026-12-12T12:30:09Z",
+      "steps": [
+        {
+          "name": "Set up job",
+          "conclusion": "success"
+        },
+        {
+          "name": "Checkout source",
+          "conclusion": "success"
+        },
+        {
+          "name": "Install pinned Rust toolchain",
+          "conclusion": "success"
+        },
+        {
+          "name": "Check formatting",
+          "conclusion": "success"
+        },
+        {
+          "name": "Lint workspace",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run offline test suite",
+          "conclusion": "success"
+        },
+        {
+          "name": "Build CLI",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Checkout source",
+          "conclusion": "success"
+        },
+        {
+          "name": "Complete job",
+          "conclusion": "success"
+        }
+      ]
+    }
+  ]
+}

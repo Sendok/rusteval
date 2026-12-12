@@ -1,10 +1,10 @@
 # ADR-0007: CI and local supply-chain evidence
 
-Status: accepted for D1 implementation
+Status: accepted; D1 passed hosted CI on 2026-12-12
 
 ## Context
 
-D1 requires a repeatable cross-platform check, advisory scanning, SBOM evidence and a fixture run with networking disabled. The workspace pins Rust 1.93.0 and has no Git metadata in this checkout, so hosted workflow execution cannot be triggered here.
+D1 requires a repeatable cross-platform check, advisory scanning, SBOM evidence and a fixture run with networking disabled. At implementation start, the workspace had no Git metadata; the owner later connected it to GitHub and enabled hosted verification.
 
 ## Decision
 
@@ -12,4 +12,4 @@ Add a least-privilege GitHub Actions workflow for Ubuntu 24.04, macOS 15 and Win
 
 ## Consequences and limits
 
-CI workflow content can be syntax parsed locally, but hosted OS behavior and Docker isolation require a GitHub Actions run. The workflow builds unsigned binaries only. No signing identity, release provenance, package publishing, or release trigger is configured. Unsigned internal build artifacts are acceptable for D1; signing and provenance must be designed before a release milestone. D1 remains open until hosted matrix and network-denied Docker fixture evidence are available.
+Hosted run [#1](https://github.com/Sendok/rusteval/actions/runs/48973623080) passed on commit `511826b1c961c6b71637362c8afbb6b6a7740478`, including the OS matrix, advisory audit, SBOM generation, and network-denied Docker fixtures. The workflow builds unsigned binaries only. No signing identity, release provenance, package publishing, or release trigger is configured. Unsigned internal build artifacts are acceptable for D1; signing and provenance must be designed before a release milestone.
