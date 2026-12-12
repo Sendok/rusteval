@@ -1,0 +1,25 @@
+# Example workflow for the Phase A fixture gate. Hosted execution and release CI are Phase D.
+name: RustEval quality gate
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  offline-eval:
+    runs-on: ubuntu-latest
+    steps:
+      # Pin these action references to reviewed commit SHAs for production.
+      - uses: actions/checkout@v4
+      - name: Build
+        run: cargo build --locked -p rusteval-cli --release
+      - name: Validate and run offline
+        run: |
+          target/release/rusteval validate --config examples/rusteval.yaml
+          target/release/rusteval run --config examples/rusteval.yaml --json --output-dir reports
+      - name: Upload sanitized reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rusteval-reports
+          path: reports/

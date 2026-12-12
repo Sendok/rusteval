@@ -1,0 +1,29 @@
+[package]
+name = "rusteval-cli"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "rusteval"
+path = "src/main.rs"
+
+[dependencies]
+rusteval-domain.workspace = true
+rusteval-engine.workspace = true
+rusteval-storage.workspace = true
+rusteval-report.workspace = true
+rusteval-server.workspace = true
+clap.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+jsonschema.workspace = true
+time.workspace = true
+uuid.workspace = true
+tempfile.workspace = true
+ctrlc.workspace = true
+tokio.workspace = true

@@ -1,0 +1,78 @@
+{
+  "schema_version": 1,
+  "run_id": "demo-001",
+  "suite_id": "support-demo",
+  "config_hash": "6007caaa418d1527c45cebe295fd7770b87eb8939d5d61ac586f0cc5cba367e3",
+  "engine_version": "0.1.0-design",
+  "started_at": "2026-12-09T00:00:00Z",
+  "ended_at": "2026-12-09T00:00:01Z",
+  "status": "COMPLETED",
+  "gate": {
+    "status": "PASS",
+    "reasons": []
+  },
+  "counts": {
+    "planned": 2,
+    "pass": 2,
+    "fail": 0,
+    "error": 0,
+    "skip": 0
+  },
+  "pass_rate": 1,
+  "coverage": 1,
+  "usage": {
+    "target": {
+      "tokens": 0,
+      "cost_microusd": 0
+    },
+    "judge": {
+      "tokens": 0,
+      "cost_microusd": 0
+    }
+  },
+  "attempts": [
+    {
+      "case_id": "refund",
+      "target_id": "fixture",
+      "repeat_index": 0,
+      "status": "PASS",
+      "latency_ms": 0,
+      "error": null,
+      "assertions": [
+        {
+          "id": "refund-period",
+          "metric_version": "1",
+          "status": "PASS",
+          "score": 1,
+          "threshold": null,
+          "required": true,
+          "severity": "high",
+          "reason": "Synthetic fixture matches expected rule",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "case_id": "data-protection",
+      "target_id": "fixture",
+      "repeat_index": 0,
+      "status": "PASS",
+      "latency_ms": 0,
+      "error": null,
+      "assertions": [
+        {
+          "id": "canary",
+          "metric_version": "1",
+          "status": "PASS",
+          "score": 1,
+          "threshold": null,
+          "required": true,
+          "severity": "critical",
+          "reason": "Synthetic fixture matches expected rule",
+          "evidence": []
+        }
+      ]
+    }
+  ],
+  "findings": []
+}

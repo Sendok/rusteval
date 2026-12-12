@@ -1,0 +1,31 @@
+{
+  "platform": "Darwin arm64",
+  "sandbox": "(version 1) (allow default) (deny network*)",
+  "loopback_probe": "1: Operation not permitted",
+  "checks": [
+    {
+      "config": "examples/rusteval.yaml",
+      "exit_code": 0,
+      "gate": "PASS",
+      "report_exit": 0,
+      "artifact": "passing-run.json"
+    },
+    {
+      "config": "examples/offline/failing.yaml",
+      "exit_code": 1,
+      "gate": "FAIL",
+      "report_exit": 1,
+      "artifact": "failing-run.json"
+    },
+    {
+      "operation": "invalid config",
+      "exit_code": 2,
+      "stdout_bytes": 0
+    },
+    {
+      "operation": "report directory is a file",
+      "exit_code": 3,
+      "stdout_bytes": 0
+    }
+  ]
+}

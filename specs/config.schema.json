@@ -1,0 +1,434 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "suite_id": {
+      "type": "string",
+      "pattern": "^[a-zA-Z0-9_-]{1,80}$"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "targets": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,80}$"
+          },
+          "kind": {
+            "enum": [
+              "fixture",
+              "http",
+              "openai_compatible"
+            ]
+          },
+          "url": {
+            "type": "string",
+            "format": "uri"
+          },
+          "model": {
+            "type": "string"
+          },
+          "credential_env": {
+            "type": "string",
+            "pattern": "^[A-Z_][A-Z0-9_]*$"
+          },
+          "max_cost_microusd_per_call": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000000
+          },
+          "max_input_tokens": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000000
+          },
+          "max_output_tokens": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000000
+          },
+          "idempotent": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "kind"
+        ],
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "http",
+                    "openai_compatible"
+                  ]
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "url"
+              ]
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "kind": {
+                  "const": "openai_compatible"
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "model",
+                "max_output_tokens"
+              ]
+            }
+          }
+        ]
+      },
+      "minItems": 1,
+      "maxItems": 30
+    },
+    "judge": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "url": {
+          "type": "string",
+          "format": "uri"
+        },
+        "model": {
+          "type": "string"
+        },
+        "credential_env": {
+          "type": "string",
+          "pattern": "^[A-Z_][A-Z0-9_]*$"
+        },
+        "max_input_tokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000
+        },
+        "max_output_tokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000
+        },
+        "max_cost_microusd_per_call": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000000
+        }
+      },
+      "required": [
+        "url",
+        "model",
+        "max_input_tokens",
+        "max_output_tokens"
+      ]
+    },
+    "execution": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "concurrency": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 64
+        },
+        "repetitions": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "timeout_ms": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 600000
+        },
+        "max_retries": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 5
+        },
+        "max_cost_microusd": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000000
+        },
+        "strict_budget": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "concurrency",
+        "repetitions",
+        "timeout_ms",
+        "max_retries",
+        "max_cost_microusd",
+        "strict_budget"
+      ]
+    },
+    "quality_gate": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "minimum_pass_rate": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "minimum_coverage": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "block_critical_findings": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "minimum_pass_rate",
+        "minimum_coverage",
+        "block_critical_findings"
+      ]
+    },
+    "cases": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,80}$"
+          },
+          "input": {
+            "type": "string",
+            "maxLength": 65536
+          },
+          "fixture_output": {
+            "type": "string",
+            "maxLength": 65536
+          },
+          "context": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 65536
+            },
+            "minItems": 0,
+            "maxItems": 100
+          },
+          "assertions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^[a-zA-Z0-9_-]{1,80}$"
+                },
+                "type": {
+                  "enum": [
+                    "exact",
+                    "contains",
+                    "not_contains",
+                    "regex",
+                    "json_schema",
+                    "latency",
+                    "answer_relevancy",
+                    "policy_compliance",
+                    "groundedness"
+                  ]
+                },
+                "expected": {
+                  "type": "string",
+                  "maxLength": 65536
+                },
+                "pattern": {
+                  "type": "string",
+                  "maxLength": 4096
+                },
+                "schema": {
+                  "type": "object"
+                },
+                "max_ms": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 600000
+                },
+                "threshold": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "policy": {
+                  "type": "string",
+                  "maxLength": 65536
+                },
+                "required": {
+                  "type": "boolean"
+                },
+                "severity": {
+                  "enum": [
+                    "info",
+                    "low",
+                    "medium",
+                    "high",
+                    "critical"
+                  ]
+                },
+                "category": {
+                  "type": "string",
+                  "pattern": "^[a-zA-Z0-9_-]{1,80}$"
+                }
+              },
+              "required": [
+                "id",
+                "type"
+              ],
+              "allOf": [
+                {
+                  "if": {
+                    "properties": {
+                      "type": {
+                        "enum": [
+                          "exact",
+                          "contains",
+                          "not_contains"
+                        ]
+                      }
+                    }
+                  },
+                  "then": {
+                    "required": [
+                      "expected"
+                    ]
+                  }
+                },
+                {
+                  "if": {
+                    "properties": {
+                      "type": {
+                        "enum": [
+                          "regex"
+                        ]
+                      }
+                    }
+                  },
+                  "then": {
+                    "required": [
+                      "pattern"
+                    ]
+                  }
+                },
+                {
+                  "if": {
+                    "properties": {
+                      "type": {
+                        "enum": [
+                          "json_schema"
+                        ]
+                      }
+                    }
+                  },
+                  "then": {
+                    "required": [
+                      "schema"
+                    ]
+                  }
+                },
+                {
+                  "if": {
+                    "properties": {
+                      "type": {
+                        "enum": [
+                          "latency"
+                        ]
+                      }
+                    }
+                  },
+                  "then": {
+                    "required": [
+                      "max_ms"
+                    ]
+                  }
+                },
+                {
+                  "if": {
+                    "properties": {
+                      "type": {
+                        "enum": [
+                          "answer_relevancy",
+                          "groundedness"
+                        ]
+                      }
+                    }
+                  },
+                  "then": {
+                    "required": [
+                      "threshold"
+                    ]
+                  }
+                },
+                {
+                  "if": {
+                    "properties": {
+                      "type": {
+                        "enum": [
+                          "policy_compliance"
+                        ]
+                      }
+                    }
+                  },
+                  "then": {
+                    "required": [
+                      "threshold",
+                      "policy"
+                    ]
+                  }
+                }
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 100
+          }
+        },
+        "required": [
+          "id",
+          "input",
+          "assertions"
+        ]
+      },
+      "minItems": 1,
+      "maxItems": 10000
+    }
+  },
+  "required": [
+    "schema_version",
+    "suite_id",
+    "name",
+    "targets",
+    "execution",
+    "quality_gate",
+    "cases"
+  ],
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "RustEval planned configuration v1"
+}

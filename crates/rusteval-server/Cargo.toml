@@ -1,0 +1,25 @@
+[package]
+name = "rusteval-server"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+rusteval-domain.workspace = true
+rusteval-engine.workspace = true
+rusteval-report.workspace = true
+rusteval-storage.workspace = true
+serde_json.workspace = true
+axum.workspace = true
+tokio.workspace = true
+tokio-stream.workspace = true
+uuid.workspace = true
+time.workspace = true
+jsonschema.workspace = true
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }

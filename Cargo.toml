@@ -1,0 +1,47 @@
+[workspace]
+members = [
+    "crates/rusteval-domain",
+    "crates/rusteval-engine",
+    "crates/rusteval-assertions",
+    "crates/rusteval-providers",
+    "crates/rusteval-cli",
+    "crates/rusteval-storage",
+    "crates/rusteval-report",
+    "crates/rusteval-server",
+]
+resolver = "3"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.93"
+publish = false
+
+[workspace.dependencies]
+rusteval-domain = { path = "crates/rusteval-domain" }
+rusteval-engine = { path = "crates/rusteval-engine" }
+rusteval-assertions = { path = "crates/rusteval-assertions" }
+rusteval-providers = { path = "crates/rusteval-providers" }
+rusteval-storage = { path = "crates/rusteval-storage" }
+rusteval-report = { path = "crates/rusteval-report" }
+rusteval-server = { path = "crates/rusteval-server" }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+yaml-rust2 = { version = "0.13", default-features = false }
+sha2 = "0.10"
+url = "2.5"
+regex = "1.12"
+clap = { version = "4.5", default-features = false, features = ["std", "derive", "help", "usage"] }
+time = { version = "0.3", features = ["formatting"] }
+uuid = { version = "1", features = ["v4"] }
+tempfile = "3"
+ctrlc = "3.5"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "sync", "time"] }
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "rustls-tls"] }
+rusqlite = { version = "0.44", features = ["bundled"] }
+axum = { version = "0.8", features = ["json"] }
+tokio-stream = { version = "0.1", features = ["sync"] }
+jsonschema = { version = "0.65", default-features = false }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"

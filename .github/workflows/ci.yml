@@ -1,0 +1,78 @@
+name: RustEval CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Verify (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install pinned Rust toolchain
+        run: rustup toolchain install 1.93.0 --profile minimal --component rustfmt --component clippy
+      - name: Check formatting
+        run: cargo +1.93.0 fmt --all -- --check
+      - name: Lint workspace
+        run: cargo +1.93.0 clippy --workspace --all-targets --locked -- -D warnings
+      - name: Run offline test suite
+        run: cargo +1.93.0 test --workspace --locked
+      - name: Build CLI
+        run: cargo +1.93.0 build --release --locked -p rusteval-cli --bin rusteval
+
+  security-and-sbom:
+    name: Advisory audit and SBOM
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install pinned Rust toolchain
+        run: rustup toolchain install 1.93.0 --profile minimal
+      - name: Install RustSec audit CLI
+        run: cargo +1.93.0 install cargo-audit --version 0.23.0 --locked
+      - name: Audit locked dependencies
+        run: cargo audit --deny warnings
+      - name: Generate CycloneDX SBOMs
+        run: ./scripts/generate-sbom.sh
+
+  network-denied-fixtures:
+    name: Offline fixtures in isolated container
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install pinned Rust toolchain
+        run: rustup toolchain install 1.93.0 --profile minimal
+      - name: Build fixture CLI
+        run: cargo +1.93.0 build --locked -p rusteval-cli --bin rusteval
+      - name: Prepare isolated runtime image
+        run: docker pull ubuntu:24.04
+      - name: Run passing fixture with networking disabled
+        run: docker run --network none --rm -v "$GITHUB_WORKSPACE:/workspace:ro" -w /workspace ubuntu:24.04 target/debug/rusteval run --config examples/rusteval.yaml
+      - name: Verify failing fixture remains a release blocker without networking
+        shell: bash
+        run: |
+          set +e
+          docker run --network none --rm -v "$GITHUB_WORKSPACE:/workspace:ro" -w /workspace ubuntu:24.04 target/debug/rusteval run --config examples/offline/failing.yaml
+          code=$?
+          set -e
+          test "$code" -eq 1
