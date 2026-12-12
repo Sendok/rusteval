@@ -6,7 +6,7 @@
 - Added an aggregate-only judge scorecard for anonymized human labels and predictions; it reports coverage, confusion matrix, agreement, uncertainty, and per-rubric metrics without retaining item IDs or payloads.
 - Added a consent-first partner pilot kit. No partner was contacted, no pilot was performed, and no live judge API was called.
 - Added standard-library Python research-tool tests to the cross-platform CI matrix.
-- D2 acceptance remains pending hosted validation of the updated workflow, human-adjudicated judge evidence, and owner-authorized pilot feedback.
+- Hosted D2 validation passed on Ubuntu, macOS and Windows, with audit/SBOM and network-denied fixtures. Human-adjudicated judge evidence and owner-authorized pilot feedback remain pending.
 
 ## 0.1.0 · Phase A
 

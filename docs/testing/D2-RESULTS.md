@@ -1,6 +1,6 @@
 # D2 verification results
 
-Status: **technical tooling implemented; D2 acceptance pending hosted validation, human-adjudicated judge evidence, and an owner-authorized design-partner pilot.** No live judge or provider API was called. No partner was contacted.
+Status: **hosted technical validation passed; D2 acceptance remains pending human-adjudicated judge evidence and an owner-authorized design-partner pilot.** No live judge or provider API was called. No partner was contacted.
 
 ## Changes
 
@@ -31,6 +31,7 @@ The judge scorecard measures agreement on supplied labels; it does not validate 
 - `cargo +1.93.0 audit --deny warnings` — passed; scanned 239 locked dependencies against 1,641 cached advisories, no findings. Machine-readable D2 audit evidence is in [cargo-audit-d2.json](artifacts/cargo-audit-d2.json).
 - `actionlint .github/workflows/ci.yml` — passed locally before publication.
 - Hosted GitHub Actions run [#2](https://github.com/Sendok/rusteval/actions/runs/48980714016), commit `05f2203b5175bdc3f63a52819cd6d860d60d9364` — completed with conclusion `success` on 2026-12-12. Ubuntu 24.04, macOS 15 and Windows 2025 each passed format, Clippy, workspace tests, Python research-tool tests, and release CLI build. RustSec audit/CycloneDX SBOM and Linux Docker `--network none` passing/failing fixture jobs also passed. Machine-readable run/job evidence: [github-actions-d2-run.json](artifacts/github-actions-d2-run.json).
+- Hosted GitHub Actions run [#3](https://github.com/Sendok/rusteval/actions/runs/48981396478), latest branch commit `6b8767b86145b07efa47cc46cec94627d9880f40` — completed with conclusion `success`; all five jobs passed again after the hosted-run evidence was recorded.
 
 ## Manual QA checklist
 

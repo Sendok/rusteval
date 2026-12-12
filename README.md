@@ -5,7 +5,7 @@
 Local-first AI production quality gate. **Never ship untested AI.**
 
 **Brand:** RustEval · **Domain:** rusteval.com (user-selected; registration/trademark not verified)  
-**Status:** A1–A3, B1–B3, C1–C3 and D1 local checks complete; D2 acceptance pending · Blueprint V3
+**Status:** A1–A3, B1–B3, C1–C3 and D1 complete; D2 hosted technical validation passed, human evidence and partner pilot pending · Blueprint V3
 
 ## Start here
 1. [Product requirements](docs/01-PRD.md)
@@ -20,7 +20,7 @@ Local-first AI production quality gate. **Never ship untested AI.**
 9. [Product positioning](docs/07-POSITIONING.md), [Go-to-market and publication](docs/08-GO-TO-MARKET.md), [Six product pillars and phased roadmap](docs/09-FEATURE-ROADMAP.md).
 
 ## Decision status
-Confirmed: RustEval brand and selected domain. Proposed: Rust core, local-first/open-core, English UI, BYOK, Apache-2.0 core, optional commercial extensions and cloud. All numerical goals, dates and prices are hypotheses, not market facts. No name availability, trademark, or registration audit has been performed. The local fixture engine, provider adapters, reports, synthetic security fixtures and scoped dashboard implement work packages A1–C3. The dashboard includes session expiry, cooperative fixture-run cancellation, and bounded replayable SSE. Project/suite CRUD, provider settings, findings triage, and default durable history remain outside the implemented C3 scope. D2 acceptance is pending hosted CI, an independently human-adjudicated judge corpus, and an owner-authorized design-partner pilot. Publication requires owner approval.
+Confirmed: RustEval brand and selected domain. Proposed: Rust core, local-first/open-core, English UI, BYOK, Apache-2.0 core, optional commercial extensions and cloud. All numerical goals, dates and prices are hypotheses, not market facts. No name availability, trademark, or registration audit has been performed. The local fixture engine, provider adapters, reports, synthetic security fixtures and scoped dashboard implement work packages A1–C3. The dashboard includes session expiry, cooperative fixture-run cancellation, and bounded replayable SSE. Project/suite CRUD, provider settings, findings triage, and default durable history remain outside the implemented C3 scope. D2 hosted CI passed; acceptance remains pending an independently human-adjudicated judge corpus and an owner-authorized design-partner pilot. Publication requires owner approval.
 
 ## Run a local fixture suite
 
