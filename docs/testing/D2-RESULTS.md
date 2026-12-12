@@ -29,7 +29,8 @@ The judge scorecard measures agreement on supplied labels; it does not validate 
 - `cargo +1.93.0 clippy --workspace --all-targets --offline --locked -- -D warnings` — passed.
 - `cargo +1.93.0 test --workspace --offline --locked` — passed, 37 tests, 0 failures.
 - `cargo +1.93.0 audit --deny warnings` — passed; scanned 239 locked dependencies against 1,641 cached advisories, no findings. Machine-readable D2 audit evidence is in [cargo-audit-d2.json](artifacts/cargo-audit-d2.json).
-- `/tmp/rusteval-actionlint/bin/actionlint .github/workflows/ci.yml` — passed. Hosted D2 workflow execution remains pending because the workflow change is only in the local worktree.
+- `actionlint .github/workflows/ci.yml` — passed locally before publication.
+- Hosted GitHub Actions run [#2](https://github.com/Sendok/rusteval/actions/runs/48980714016), commit `05f2203b5175bdc3f63a52819cd6d860d60d9364` — completed with conclusion `success` on 2026-12-12. Ubuntu 24.04, macOS 15 and Windows 2025 each passed format, Clippy, workspace tests, Python research-tool tests, and release CLI build. RustSec audit/CycloneDX SBOM and Linux Docker `--network none` passing/failing fixture jobs also passed. Machine-readable run/job evidence: [github-actions-d2-run.json](artifacts/github-actions-d2-run.json).
 
 ## Manual QA checklist
 
@@ -39,7 +40,7 @@ The judge scorecard measures agreement on supplied labels; it does not validate 
 - [x] Hand-check synthetic confusion matrix, agreement, coverage, precision and recall.
 - [x] Verify duplicate IDs, unknown labels, missing fields, empty rows and extra payload fields fail validation.
 - [x] Review pilot kit for consent, opt-out, retention and no-certification language.
-- [ ] Run updated D2 workflow on hosted Ubuntu/macOS/Windows.
+- [x] Run updated D2 workflow on hosted Ubuntu/macOS/Windows, security/SBOM, and network-denied fixture jobs.
 - [ ] Evaluate a blinded, independently adjudicated judge corpus under owner-approved policy.
 - [ ] Conduct a design-partner pilot after owner approval and participant consent.
 
